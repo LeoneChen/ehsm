@@ -493,7 +493,8 @@ static bool rsa_decryption_with_pkcs_oaep(map<string, string> test_vector)
                         BN_bin2bn(&*dmq1, VECTOR_LENGTH("dmq1"), NULL),
                         BN_bin2bn(&*iqmp, VECTOR_LENGTH("iqmp"), NULL));
 
-    uint8_t _plaintext[VECTOR_LENGTH("plaintext")] = {0};
+    uint8_t _plaintext[VECTOR_LENGTH("plaintext")];
+    memset(_plaintext, 0, VECTOR_LENGTH("plaintext"));
 
     RSA_private_decrypt(RSA_size(key), &*ciphertext, _plaintext, key, 4);
 
@@ -523,7 +524,8 @@ static bool rsa_sign_verify_with_PKCS1(map<string, string> test_vector)
                    test_vector["e"].c_str(),
                    test_vector["d"].c_str());
 
-    uint8_t _S[RSA_size(key)] = {0};
+    uint8_t _S[RSA_size(key)];
+    memset(_S, 0, RSA_size(key));
 
     (void)rsa_sign(key,
                    get_digestmode(digestmode),

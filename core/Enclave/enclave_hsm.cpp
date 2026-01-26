@@ -107,7 +107,8 @@ sgx_status_t enclave_get_domain_key_from_local()
         return SGX_ERROR_UNEXPECTED;
 
     int retstatus;
-    uint8_t dk_cipher[dk_cipher_len] = {0};
+    uint8_t dk_cipher[dk_cipher_len];
+    memset(dk_cipher, 0, dk_cipher_len);
     uint8_t tmp[SGX_DOMAIN_KEY_SIZE] = {0};
 
     ret = ocall_read_domain_key(&retstatus, dk_cipher, dk_cipher_len);

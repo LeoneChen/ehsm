@@ -30,6 +30,7 @@
  */
 
 
+#include <cstring>
 #include "sgx_trts.h"
 #include "sgx_utils.h"
 
