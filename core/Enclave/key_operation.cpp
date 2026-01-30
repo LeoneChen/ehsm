@@ -139,7 +139,7 @@ sgx_status_t ehsm_aes_gcm_encrypt(ehsm_data_t *aad,
     if (plaintext->datalen > EH_ENCRYPT_MAX_SIZE)
         return SGX_ERROR_INVALID_PARAMETER;
 
-    if (cipherblob->datalen < plaintext->datalen + SGX_AESGCM_IV_SIZE + SGX_AESGCM_MAC_SIZE)
+    if (cipherblob->datalen < (uint64_t)plaintext->datalen + SGX_AESGCM_IV_SIZE + SGX_AESGCM_MAC_SIZE)
         return SGX_ERROR_INVALID_PARAMETER;
 
     uint8_t *iv = (uint8_t *)(cipherblob->data + plaintext->datalen);
@@ -175,8 +175,8 @@ sgx_status_t ehsm_aes_gcm_encrypt(ehsm_data_t *aad,
                           block_mode,
                           plaintext->data,
                           plaintext->datalen,
-                          aad->data,
-                          aad->datalen,
+                          aad ? aad->data : NULL,
+                          aad ? aad->datalen : 0,
                           iv,
                           SGX_AESGCM_IV_SIZE,
                           mac,
@@ -213,7 +213,7 @@ sgx_status_t ehsm_get_public_key(ehsm_keyblob_t *cmk,
                                           (sgx_aes_gcm_data_ex_t *)cmk->keyblob))
         goto out;
     // load asymmetric pubkey
-    bio_keypair = BIO_new_mem_buf(keypair, -1); // use -1 to auto compute length
+    bio_keypair = BIO_new_mem_buf(keypair, ((sgx_aes_gcm_data_ex_t *)cmk->keyblob)->ciphertext_size);
     if (bio_keypair == NULL)
     {
         log_d("failed to load keypair pem\n");
@@ -283,6 +283,8 @@ sgx_status_t ehsm_aes_gcm_decrypt(ehsm_data_t *aad,
     /* calculate the ciphertext length */
     if (plaintext->datalen == 0)
     {
+        if (cipherblob->datalen < EH_AES_GCM_IV_SIZE + EH_AES_GCM_MAC_SIZE)
+            return SGX_ERROR_INVALID_PARAMETER;
         plaintext->datalen = cipherblob->datalen - EH_AES_GCM_IV_SIZE - EH_AES_GCM_MAC_SIZE;
         return SGX_SUCCESS;
     }
@@ -301,7 +303,11 @@ sgx_status_t ehsm_aes_gcm_decrypt(ehsm_data_t *aad,
     if (plaintext->datalen > EH_ENCRYPT_MAX_SIZE)
         return SGX_ERROR_INVALID_PARAMETER;
 
-    if (cipherblob->datalen < plaintext->datalen + SGX_AESGCM_IV_SIZE + SGX_AESGCM_MAC_SIZE)
+    if (cipherblob->datalen < (uint64_t)plaintext->datalen + SGX_AESGCM_IV_SIZE + SGX_AESGCM_MAC_SIZE)
+        return SGX_ERROR_INVALID_PARAMETER;
+
+    if (cipherblob->datalen <= SGX_AESGCM_IV_SIZE + SGX_AESGCM_MAC_SIZE ||
+        plaintext->datalen < cipherblob->datalen - SGX_AESGCM_IV_SIZE - SGX_AESGCM_MAC_SIZE)
         return SGX_ERROR_INVALID_PARAMETER;
 
     uint8_t *iv = (uint8_t *)(cipherblob->data + plaintext->datalen);
@@ -331,8 +337,8 @@ sgx_status_t ehsm_aes_gcm_decrypt(ehsm_data_t *aad,
                           block_mode,
                           cipherblob->data,
                           cipherblob->datalen - EH_AES_GCM_IV_SIZE - EH_AES_GCM_MAC_SIZE,
-                          aad->data,
-                          aad->datalen,
+                          aad ? aad->data : NULL,
+                          aad ? aad->datalen : 0,
                           iv,
                           SGX_AESGCM_IV_SIZE,
                           l_tag,
@@ -381,7 +387,7 @@ sgx_status_t ehsm_sm4_ctr_encrypt(ehsm_keyblob_t *cmk,
     if (plaintext->datalen > EH_ENCRYPT_MAX_SIZE)
         return SGX_ERROR_INVALID_PARAMETER;
 
-    if (cipherblob->datalen < plaintext->datalen + SGX_SM4_IV_SIZE)
+    if (cipherblob->datalen < (uint64_t)plaintext->datalen + SGX_SM4_IV_SIZE)
         return SGX_ERROR_INVALID_PARAMETER;
 
     uint8_t *iv = (uint8_t *)(cipherblob->data + plaintext->datalen);
@@ -428,6 +434,8 @@ sgx_status_t ehsm_sm4_ctr_decrypt(ehsm_keyblob_t *cmk,
     /* calculate the ciphertext length */
     if (plaintext->datalen == 0)
     {
+        if (cipherblob->datalen < SGX_SM4_IV_SIZE)
+            return SGX_ERROR_INVALID_PARAMETER;
         plaintext->datalen = cipherblob->datalen - SGX_SM4_IV_SIZE;
         return SGX_SUCCESS;
     }
@@ -446,7 +454,7 @@ sgx_status_t ehsm_sm4_ctr_decrypt(ehsm_keyblob_t *cmk,
     if (plaintext->datalen > EH_ENCRYPT_MAX_SIZE)
         return SGX_ERROR_INVALID_PARAMETER;
 
-    if (cipherblob->datalen < plaintext->datalen + SGX_SM4_IV_SIZE)
+    if (cipherblob->datalen < (uint64_t)plaintext->datalen + SGX_SM4_IV_SIZE)
         return SGX_ERROR_INVALID_PARAMETER;
 
     uint8_t *iv = (uint8_t *)(cipherblob->data + plaintext->datalen);
@@ -507,15 +515,15 @@ sgx_status_t ehsm_sm4_cbc_encrypt(ehsm_keyblob_t *cmk,
     if (plaintext->datalen > EH_ENCRYPT_MAX_SIZE)
         return SGX_ERROR_INVALID_PARAMETER;
 
-    if (cipherblob->datalen < plaintext->datalen + SGX_SM4_IV_SIZE)
+    if (cipherblob->datalen < (uint64_t)plaintext->datalen + SGX_SM4_IV_SIZE)
         return SGX_ERROR_INVALID_PARAMETER;
 
     if (plaintext->datalen % 16 != 0 &&
-        (cipherblob->datalen < (plaintext->datalen / 16 + 1) * 16 + SGX_SM4_IV_SIZE))
+        (cipherblob->datalen < (uint64_t)(plaintext->datalen / 16 + 1) * 16 + SGX_SM4_IV_SIZE))
         return SGX_ERROR_UNEXPECTED;
 
     if (plaintext->datalen % 16 == 0 &&
-        (cipherblob->datalen < plaintext->datalen + SGX_SM4_IV_SIZE))
+        (cipherblob->datalen < (uint64_t)plaintext->datalen + SGX_SM4_IV_SIZE))
         return SGX_ERROR_UNEXPECTED;
 
     if (plaintext->datalen % 16 != 0)
@@ -566,6 +574,8 @@ sgx_status_t ehsm_sm4_cbc_decrypt(ehsm_keyblob_t *cmk,
     /* calculate the ciphertext length */
     if (plaintext->datalen == 0)
     {
+        if (cipherblob->datalen < SGX_SM4_IV_SIZE)
+            return SGX_ERROR_INVALID_PARAMETER;
         plaintext->datalen = cipherblob->datalen - SGX_SM4_IV_SIZE;
         return SGX_SUCCESS;
     }
@@ -584,7 +594,11 @@ sgx_status_t ehsm_sm4_cbc_decrypt(ehsm_keyblob_t *cmk,
     if (plaintext->datalen > EH_ENCRYPT_MAX_SIZE)
         return SGX_ERROR_INVALID_PARAMETER;
 
-    if (cipherblob->datalen < plaintext->datalen + SGX_SM4_IV_SIZE)
+    if (cipherblob->datalen < (uint64_t)plaintext->datalen + SGX_SM4_IV_SIZE)
+        return SGX_ERROR_INVALID_PARAMETER;
+
+    if (cipherblob->datalen <= SGX_SM4_IV_SIZE ||
+        plaintext->datalen < cipherblob->datalen - SGX_SM4_IV_SIZE)
         return SGX_ERROR_INVALID_PARAMETER;
 
     uint8_t *iv = (uint8_t *)(cipherblob->data + cipherblob->datalen - SGX_SM4_IV_SIZE);
@@ -639,7 +653,7 @@ sgx_status_t ehsm_rsa_encrypt(const ehsm_keyblob_t *cmk,
                                           (sgx_aes_gcm_data_ex_t *)cmk->keyblob))
         goto out;
 
-    bio = BIO_new_mem_buf(rsa_keypair, -1); // use -1 to auto compute length
+    bio = BIO_new_mem_buf(rsa_keypair, ((sgx_aes_gcm_data_ex_t *)cmk->keyblob)->ciphertext_size);
     if (bio == NULL)
     {
         log_d("failed to load public key pem\n");
@@ -702,7 +716,7 @@ sgx_status_t ehsm_sm2_encrypt(const ehsm_keyblob_t *cmk,
                                           (sgx_aes_gcm_data_ex_t *)cmk->keyblob))
         goto out;
 
-    bio = BIO_new_mem_buf(sm2_keypair, -1); // use -1 to auto compute length
+    bio = BIO_new_mem_buf(sm2_keypair, ((sgx_aes_gcm_data_ex_t *)cmk->keyblob)->ciphertext_size);
     if (bio == NULL)
     {
         log_d("failed to load public key pem\n");
@@ -787,7 +801,7 @@ sgx_status_t ehsm_rsa_decrypt(const ehsm_keyblob_t *cmk,
     if (ret != SGX_SUCCESS)
         goto out;
 
-    bio = BIO_new_mem_buf(rsa_keypair, -1); // use -1 to auto compute length
+    bio = BIO_new_mem_buf(rsa_keypair, ((sgx_aes_gcm_data_ex_t *)cmk->keyblob)->ciphertext_size);
     if (bio == NULL)
     {
         log_e("failed to load key pem\n");
@@ -852,7 +866,7 @@ sgx_status_t ehsm_sm2_decrypt(const ehsm_keyblob_t *cmk,
     if (ret != SGX_SUCCESS)
         goto out;
 
-    bio = BIO_new_mem_buf(sm2_keypair, -1); // use -1 to auto compute length
+    bio = BIO_new_mem_buf(sm2_keypair, ((sgx_aes_gcm_data_ex_t *)cmk->keyblob)->ciphertext_size);
     if (bio == NULL)
     {
         log_e("failed to load key pem\n");
@@ -966,7 +980,7 @@ sgx_status_t ehsm_rsa_sign(const ehsm_keyblob_t *cmk,
                                           (sgx_aes_gcm_data_ex_t *)cmk->keyblob))
         goto out;
 
-    bio = BIO_new_mem_buf(rsa_keypair, -1); // use -1 to auto compute length
+    bio = BIO_new_mem_buf(rsa_keypair, ((sgx_aes_gcm_data_ex_t *)cmk->keyblob)->ciphertext_size);
     if (bio == NULL)
     {
         log_d("failed to load rsa key pem\n");
@@ -1040,7 +1054,7 @@ sgx_status_t ehsm_rsa_verify(const ehsm_keyblob_t *cmk,
                                           (sgx_aes_gcm_data_ex_t *)cmk->keyblob))
         goto out;
 
-    bio = BIO_new_mem_buf(rsa_keypair, -1); // use -1 to auto compute length
+    bio = BIO_new_mem_buf(rsa_keypair, ((sgx_aes_gcm_data_ex_t *)cmk->keyblob)->ciphertext_size);
     if (bio == NULL)
     {
         log_d("failed to load rsa key pem\n");
@@ -1108,7 +1122,7 @@ sgx_status_t ehsm_ecc_sign(const ehsm_keyblob_t *cmk,
                                           (sgx_aes_gcm_data_ex_t *)cmk->keyblob))
         goto out;
 
-    bio = BIO_new_mem_buf(ec_keypair, -1); // use -1 to auto compute length
+    bio = BIO_new_mem_buf(ec_keypair, ((sgx_aes_gcm_data_ex_t *)cmk->keyblob)->ciphertext_size);
     if (bio == NULL)
     {
         log_d("failed to load ecc key pem\n");
@@ -1177,7 +1191,7 @@ sgx_status_t ehsm_ecc_verify(const ehsm_keyblob_t *cmk,
                                           (sgx_aes_gcm_data_ex_t *)cmk->keyblob))
         goto out;
 
-    bio = BIO_new_mem_buf(ec_keypair, -1); // use -1 to auto compute length
+    bio = BIO_new_mem_buf(ec_keypair, ((sgx_aes_gcm_data_ex_t *)cmk->keyblob)->ciphertext_size);
     if (bio == NULL)
     {
         log_d("failed to load ec key pem\n");
@@ -1244,7 +1258,7 @@ sgx_status_t ehsm_sm2_sign(const ehsm_keyblob_t *cmk,
                                           (sgx_aes_gcm_data_ex_t *)cmk->keyblob))
         goto out;
 
-    bio = BIO_new_mem_buf(ec_keypair, -1); // use -1 to auto compute length
+    bio = BIO_new_mem_buf(ec_keypair, ((sgx_aes_gcm_data_ex_t *)cmk->keyblob)->ciphertext_size);
     if (bio == NULL)
     {
         log_d("failed to load ec key pem\n");
@@ -1314,7 +1328,7 @@ sgx_status_t ehsm_sm2_verify(const ehsm_keyblob_t *cmk,
                                           (sgx_aes_gcm_data_ex_t *)cmk->keyblob))
         goto out;
 
-    bio = BIO_new_mem_buf(ec_keypair, -1); // use -1 to auto compute length
+    bio = BIO_new_mem_buf(ec_keypair, ((sgx_aes_gcm_data_ex_t *)cmk->keyblob)->ciphertext_size);
     if (bio == NULL)
     {
         log_d("failed to load ec key pem\n");

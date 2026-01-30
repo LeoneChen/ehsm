@@ -187,6 +187,17 @@ sgx_status_t ehsm_create_aes_key(ehsm_keyblob_t *cmk)
     if (cmk->keybloblen == 0)
         return ehsm_calc_keyblob_size(cmk->metadata.keyspec, cmk->keybloblen);
 
+    uint32_t required_size = 0;
+    if (ehsm_calc_keyblob_size(cmk->metadata.keyspec, required_size) != SGX_SUCCESS)
+    {
+        return SGX_ERROR_UNEXPECTED;
+    }
+
+    if (cmk->keybloblen < required_size)
+    {
+        return SGX_ERROR_INVALID_PARAMETER;
+    }
+
     if (cmk->metadata.keyspec != EH_AES_GCM_128 &&
         cmk->metadata.keyspec != EH_AES_GCM_192 &&
         cmk->metadata.keyspec != EH_AES_GCM_256)
@@ -256,6 +267,17 @@ sgx_status_t ehsm_create_rsa_key(ehsm_keyblob_t *cmk)
 
     if (cmk->keybloblen == 0)
         return ehsm_calc_keyblob_size(cmk->metadata.keyspec, cmk->keybloblen);
+
+    uint32_t required_size = 0;
+    if (ehsm_calc_keyblob_size(cmk->metadata.keyspec, required_size) != SGX_SUCCESS)
+    {
+        return SGX_ERROR_UNEXPECTED;
+    }
+
+    if (cmk->keybloblen < required_size)
+    {
+        return SGX_ERROR_INVALID_PARAMETER;
+    }
 
     RSA *rsa_keypair = NULL;
     BIO *bio = NULL;
@@ -423,6 +445,17 @@ sgx_status_t ehsm_create_ecc_key(ehsm_keyblob_t *cmk) // https://github.com/inte
     if (cmk->keybloblen == 0)
         return ehsm_calc_keyblob_size(cmk->metadata.keyspec, cmk->keybloblen);
 
+    uint32_t required_size = 0;
+    if (ehsm_calc_keyblob_size(cmk->metadata.keyspec, required_size) != SGX_SUCCESS)
+    {
+        return SGX_ERROR_UNEXPECTED;
+    }
+
+    if (cmk->keybloblen < required_size)
+    {
+        return SGX_ERROR_INVALID_PARAMETER;
+    }
+
     EVP_PKEY_CTX *pkey_ctx = NULL;
     EVP_PKEY *pkey = NULL;
     BIO *bio = NULL;
@@ -549,6 +582,17 @@ sgx_status_t ehsm_create_sm2_key(ehsm_keyblob_t *cmk)
     if (cmk->keybloblen == 0)
         return ehsm_calc_keyblob_size(cmk->metadata.keyspec, cmk->keybloblen);
 
+    uint32_t required_size = 0;
+    if (ehsm_calc_keyblob_size(cmk->metadata.keyspec, required_size) != SGX_SUCCESS)
+    {
+        return SGX_ERROR_UNEXPECTED;
+    }
+
+    if (cmk->keybloblen < required_size)
+    {
+        return SGX_ERROR_INVALID_PARAMETER;
+    }
+
     BIO *bio = NULL;
     uint8_t *pem_keypair = NULL;
     uint32_t key_size = 0;
@@ -636,6 +680,17 @@ sgx_status_t ehsm_create_sm4_key(ehsm_keyblob_t *cmk)
 
     if (cmk->keybloblen == 0)
         return ehsm_calc_keyblob_size(cmk->metadata.keyspec, cmk->keybloblen);
+
+    uint32_t required_size = 0;
+    if (ehsm_calc_keyblob_size(cmk->metadata.keyspec, required_size) != SGX_SUCCESS)
+    {
+        return SGX_ERROR_UNEXPECTED;
+    }
+
+    if (cmk->keybloblen < required_size)
+    {
+        return SGX_ERROR_INVALID_PARAMETER;
+    }
 
     if (cmk->metadata.keyspec != EH_SM4_CTR &&
         cmk->metadata.keyspec != EH_SM4_CBC)

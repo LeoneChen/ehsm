@@ -307,6 +307,12 @@ ATTESTATION_STATUS send_request_receive_response(dh_session_t *session_info,
     //Code to process the response message from the Destination Enclave
 
     decrypted_data_length = resp_message->message_aes_gcm_data.payload_size;
+    if(decrypted_data_length > max_out_buff_size)
+    {
+        SAFE_FREE(req_message);
+        SAFE_FREE(resp_message);
+        return OUT_BUFFER_LENGTH_ERROR;
+    }
     plain_text_offset = decrypted_data_length;
     decrypted_data = (uint8_t*)malloc(decrypted_data_length);
     if(!decrypted_data)

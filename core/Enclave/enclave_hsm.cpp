@@ -39,6 +39,25 @@ using namespace std;
 
 sgx_aes_gcm_256bit_key_t g_domain_key = {0};
 
+static bool VerifyKeyBlob(const ehsm_keyblob_t *cmk, size_t cmk_size)
+{
+    if (cmk == NULL ||
+        cmk_size < sizeof(ehsm_keyblob_t) ||
+        cmk_size != APPEND_SIZE_TO_KEYBLOB_T(cmk->keybloblen) ||
+        cmk->keybloblen == 0 ||
+        cmk->metadata.origin != EH_INTERNAL_KEY)
+        return false;
+
+    if (cmk->keybloblen < sizeof(sgx_aes_gcm_data_ex_t))
+        return false;
+
+    const sgx_aes_gcm_data_ex_t *p_keyblob = (const sgx_aes_gcm_data_ex_t *)cmk->keyblob;
+    if (cmk->keybloblen - sizeof(sgx_aes_gcm_data_ex_t) < p_keyblob->ciphertext_size + p_keyblob->aad_size)
+        return false;
+
+    return true;
+}
+
 static uint32_t get_asymmetric_max_encrypt_plaintext_size(ehsm_keyspec_t keyspec, ehsm_padding_mode_t padding)
 {
     uint32_t padding_size;
@@ -163,6 +182,7 @@ sgx_status_t enclave_create_key(ehsm_keyblob_t *cmk, size_t cmk_size)
     sgx_status_t ret = SGX_ERROR_UNEXPECTED;
 
     if (cmk == NULL ||
+        cmk_size < sizeof(ehsm_keyblob_t) ||
         cmk_size != APPEND_SIZE_TO_KEYBLOB_T(cmk->keybloblen) ||
         cmk->metadata.origin != EH_INTERNAL_KEY)
     {
@@ -206,16 +226,13 @@ sgx_status_t enclave_get_public_key(ehsm_keyblob_t *cmk, size_t cmk_size,
 {
     sgx_status_t ret = SGX_ERROR_UNEXPECTED;
 
-    if (cmk == NULL ||
-        cmk_size != APPEND_SIZE_TO_KEYBLOB_T(cmk->keybloblen) ||
-        cmk->keybloblen == 0 ||
-        cmk->metadata.origin != EH_INTERNAL_KEY)
+    if (!VerifyKeyBlob(cmk, cmk_size))
         return SGX_ERROR_INVALID_PARAMETER;
 
     if (cmk->metadata.keyspec != EH_SM2)
         return SGX_ERROR_INVALID_PARAMETER;
 
-    if (pubkey != NULL && pubkey_size != APPEND_SIZE_TO_DATA_T(pubkey->datalen))
+    if (pubkey != NULL && (pubkey_size < sizeof(ehsm_data_t) || pubkey_size != APPEND_SIZE_TO_DATA_T(pubkey->datalen)))
         return SGX_ERROR_INVALID_PARAMETER;
 
     if (pubkey == NULL && pubkey_size != 0)
@@ -237,13 +254,10 @@ sgx_status_t enclave_encrypt(ehsm_keyblob_t *cmk, size_t cmk_size,
 {
     sgx_status_t ret = SGX_ERROR_UNEXPECTED;
 
-    if (cmk == NULL ||
-        cmk_size != APPEND_SIZE_TO_KEYBLOB_T(cmk->keybloblen) ||
-        cmk->keybloblen == 0 ||
-        cmk->metadata.origin != EH_INTERNAL_KEY)
+    if (!VerifyKeyBlob(cmk, cmk_size))
         return SGX_ERROR_INVALID_PARAMETER;
 
-    if (aad != NULL && aad_size != APPEND_SIZE_TO_DATA_T(aad->datalen))
+    if (aad != NULL && (aad_size < sizeof(ehsm_data_t) || aad_size != APPEND_SIZE_TO_DATA_T(aad->datalen)))
         return SGX_ERROR_INVALID_PARAMETER;
 
     if (aad == NULL && aad_size != 0)
@@ -251,12 +265,14 @@ sgx_status_t enclave_encrypt(ehsm_keyblob_t *cmk, size_t cmk_size,
 
     /* only support to directly encrypt data of less than 6 KB */
     if (plaintext == NULL ||
+        plaintext_size < sizeof(ehsm_data_t) ||
         plaintext_size != APPEND_SIZE_TO_DATA_T(plaintext->datalen) ||
         plaintext->datalen == 0 ||
         plaintext->datalen > EH_ENCRYPT_MAX_SIZE)
         return SGX_ERROR_INVALID_PARAMETER;
 
     if (ciphertext == NULL ||
+        ciphertext_size < sizeof(ehsm_data_t) ||
         ciphertext_size != APPEND_SIZE_TO_DATA_T(ciphertext->datalen))
         return SGX_ERROR_INVALID_PARAMETER;
 
@@ -287,23 +303,22 @@ sgx_status_t enclave_decrypt(ehsm_keyblob_t *cmk, size_t cmk_size,
 {
     sgx_status_t ret = SGX_ERROR_UNEXPECTED;
 
-    if (cmk == NULL ||
-        cmk_size != APPEND_SIZE_TO_KEYBLOB_T(cmk->keybloblen) ||
-        cmk->keybloblen == 0 ||
-        cmk->metadata.origin != EH_INTERNAL_KEY)
+    if (!VerifyKeyBlob(cmk, cmk_size))
         return SGX_ERROR_INVALID_PARAMETER;
 
-    if (aad != NULL && aad_size != APPEND_SIZE_TO_DATA_T(aad->datalen))
+    if (aad != NULL && (aad_size < sizeof(ehsm_data_t) || aad_size != APPEND_SIZE_TO_DATA_T(aad->datalen)))
         return SGX_ERROR_INVALID_PARAMETER;
 
     if (aad == NULL && aad_size != 0)
         return SGX_ERROR_INVALID_PARAMETER;
 
     if (plaintext == NULL ||
+        plaintext_size < sizeof(ehsm_data_t) ||
         plaintext_size != APPEND_SIZE_TO_DATA_T(plaintext->datalen))
         return SGX_ERROR_INVALID_PARAMETER;
 
     if (ciphertext == NULL ||
+        ciphertext_size < sizeof(ehsm_data_t) ||
         ciphertext_size != APPEND_SIZE_TO_DATA_T(ciphertext->datalen) ||
         ciphertext->datalen == 0)
         return SGX_ERROR_INVALID_PARAMETER;
@@ -334,13 +349,11 @@ sgx_status_t enclave_asymmetric_encrypt(const ehsm_keyblob_t *cmk, size_t cmk_si
 {
     sgx_status_t ret = SGX_ERROR_UNEXPECTED;
 
-    if (cmk == NULL ||
-        cmk_size != APPEND_SIZE_TO_KEYBLOB_T(cmk->keybloblen) ||
-        cmk->keybloblen == 0 ||
-        cmk->metadata.origin != EH_INTERNAL_KEY)
+    if (!VerifyKeyBlob(cmk, cmk_size))
         return SGX_ERROR_INVALID_PARAMETER;
 
     if (plaintext == NULL ||
+        plaintext_size < sizeof(ehsm_data_t) ||
         plaintext_size != APPEND_SIZE_TO_DATA_T(plaintext->datalen) ||
         plaintext->datalen == 0 ||
         /* Verify the maximum plaintext length supported by different keyspac */
@@ -348,6 +361,7 @@ sgx_status_t enclave_asymmetric_encrypt(const ehsm_keyblob_t *cmk, size_t cmk_si
         return SGX_ERROR_INVALID_PARAMETER;
 
     if (ciphertext == NULL ||
+        ciphertext_size < sizeof(ehsm_data_t) ||
         ciphertext_size != APPEND_SIZE_TO_DATA_T(ciphertext->datalen))
         return SGX_ERROR_INVALID_PARAMETER;
 
@@ -373,17 +387,16 @@ sgx_status_t enclave_asymmetric_decrypt(const ehsm_keyblob_t *cmk, size_t cmk_si
 {
     sgx_status_t ret = SGX_ERROR_UNEXPECTED;
 
-    if (cmk == NULL ||
-        cmk_size != APPEND_SIZE_TO_KEYBLOB_T(cmk->keybloblen) ||
-        cmk->keybloblen == 0 ||
-        cmk->metadata.origin != EH_INTERNAL_KEY)
+    if (!VerifyKeyBlob(cmk, cmk_size))
         return SGX_ERROR_INVALID_PARAMETER;
 
     if (plaintext == NULL ||
+        plaintext_size < sizeof(ehsm_data_t) ||
         plaintext_size != APPEND_SIZE_TO_DATA_T(plaintext->datalen))
         return SGX_ERROR_INVALID_PARAMETER;
 
     if (ciphertext == NULL ||
+        ciphertext_size < sizeof(ehsm_data_t) ||
         ciphertext_size != APPEND_SIZE_TO_DATA_T(ciphertext->datalen) ||
         ciphertext->datalen == 0)
         return SGX_ERROR_INVALID_PARAMETER;
@@ -422,13 +435,11 @@ sgx_status_t enclave_sign(const ehsm_keyblob_t *cmk, size_t cmk_size,
     sgx_status_t ret = SGX_ERROR_UNEXPECTED;
 
     // check cmk_blob and cmk_blob_size
-    if (cmk == NULL ||
-        cmk_size != APPEND_SIZE_TO_KEYBLOB_T(cmk->keybloblen) ||
-        cmk->keybloblen == 0 ||
-        cmk->metadata.origin != EH_INTERNAL_KEY)
+    if (!VerifyKeyBlob(cmk, cmk_size))
         return SGX_ERROR_INVALID_PARAMETER;
 
     if (signature == NULL ||
+        signature_size < sizeof(ehsm_data_t) ||
         signature_size != APPEND_SIZE_TO_DATA_T(signature->datalen))
     {
         log_d("ecall sign signture or signature_size wrong.\n");
@@ -447,6 +458,7 @@ sgx_status_t enclave_sign(const ehsm_keyblob_t *cmk, size_t cmk_size,
         return SGX_ERROR_INVALID_PARAMETER;
     }
     if (data == NULL ||
+        data_size < sizeof(ehsm_data_t) ||
         data_size != APPEND_SIZE_TO_DATA_T(data->datalen) ||
         data->datalen == 0)
     {
@@ -503,13 +515,11 @@ sgx_status_t enclave_verify(const ehsm_keyblob_t *cmk, size_t cmk_size,
 {
     sgx_status_t ret = SGX_ERROR_UNEXPECTED;
 
-    if (cmk == NULL ||
-        cmk_size != APPEND_SIZE_TO_KEYBLOB_T(cmk->keybloblen) ||
-        cmk->keybloblen == 0 ||
-        cmk->metadata.origin != EH_INTERNAL_KEY)
+    if (!VerifyKeyBlob(cmk, cmk_size))
         return SGX_ERROR_INVALID_PARAMETER;
 
     if (signature == NULL ||
+        signature_size < sizeof(ehsm_data_t) ||
         signature_size != APPEND_SIZE_TO_DATA_T(signature->datalen) ||
         signature->datalen <= 0)
     {
@@ -517,6 +527,7 @@ sgx_status_t enclave_verify(const ehsm_keyblob_t *cmk, size_t cmk_size,
         return SGX_ERROR_INVALID_PARAMETER;
     }
     if (data == NULL ||
+        data_size < sizeof(ehsm_data_t) ||
         data_size != APPEND_SIZE_TO_DATA_T(data->datalen) ||
         data->datalen == 0)
     {
@@ -589,25 +600,24 @@ sgx_status_t enclave_generate_datakey(ehsm_keyblob_t *cmk, size_t cmk_size,
 {
     sgx_status_t ret = SGX_ERROR_UNEXPECTED;
 
-    if (cmk == NULL ||
-        cmk_size != APPEND_SIZE_TO_KEYBLOB_T(cmk->keybloblen) ||
-        cmk->keybloblen == 0 ||
-        cmk->metadata.origin != EH_INTERNAL_KEY)
+    if (!VerifyKeyBlob(cmk, cmk_size))
         return SGX_ERROR_INVALID_PARAMETER;
 
     if (plaintext == NULL ||
+        plaintext_size < sizeof(ehsm_data_t) ||
         plaintext_size != APPEND_SIZE_TO_DATA_T(plaintext->datalen) ||
         plaintext->datalen > 1024 ||
         plaintext->datalen == 0)
         return SGX_ERROR_INVALID_PARAMETER;
 
-    if (aad != NULL && aad_size != APPEND_SIZE_TO_DATA_T(aad->datalen))
+    if (aad != NULL && (aad_size < sizeof(ehsm_data_t) || aad_size != APPEND_SIZE_TO_DATA_T(aad->datalen)))
         return SGX_ERROR_INVALID_PARAMETER;
 
     if (aad == NULL && aad_size != 0)
         return SGX_ERROR_INVALID_PARAMETER;
 
     if (ciphertext == NULL ||
+        ciphertext_size < sizeof(ehsm_data_t) ||
         ciphertext_size != APPEND_SIZE_TO_DATA_T(ciphertext->datalen))
         return SGX_ERROR_INVALID_PARAMETER;
 
@@ -691,32 +701,30 @@ sgx_status_t enclave_export_datakey(ehsm_keyblob_t *cmk, size_t cmk_size,
                                     ehsm_data_t *newdatakey, size_t newdatakey_size)
 {
     sgx_status_t ret = SGX_ERROR_UNEXPECTED;
-    if (cmk == NULL ||
-        cmk_size != APPEND_SIZE_TO_KEYBLOB_T(cmk->keybloblen) ||
-        cmk->keybloblen == 0 ||
-        cmk->metadata.origin != EH_INTERNAL_KEY)
+    if (!VerifyKeyBlob(cmk, cmk_size))
         return SGX_ERROR_INVALID_PARAMETER;
 
-    if (aad != NULL && aad_size != APPEND_SIZE_TO_DATA_T(aad->datalen))
+    if (aad != NULL && (aad_size < sizeof(ehsm_data_t) || aad_size != APPEND_SIZE_TO_DATA_T(aad->datalen)))
         return SGX_ERROR_INVALID_PARAMETER;
 
     if (aad == NULL && aad_size != 0)
         return SGX_ERROR_INVALID_PARAMETER;
 
     if (olddatakey == NULL ||
+        olddatakey_size < sizeof(ehsm_data_t) ||
         olddatakey_size != APPEND_SIZE_TO_DATA_T(olddatakey->datalen))
         return SGX_ERROR_INVALID_PARAMETER;
 
-    if (ukey == NULL ||
-        ukey_size != APPEND_SIZE_TO_KEYBLOB_T(ukey->keybloblen) ||
-        ukey->keyblob == NULL)
+    if (!VerifyKeyBlob(ukey, ukey_size))
         return SGX_ERROR_INVALID_PARAMETER;
 
     if (newdatakey == NULL ||
+        newdatakey_size < sizeof(ehsm_data_t) ||
         newdatakey_size != APPEND_SIZE_TO_DATA_T(newdatakey->datalen))
         return SGX_ERROR_INVALID_PARAMETER;
 
     ehsm_data_t *tmp_datakey = NULL;
+    ehsm_data_t *tmp_ptr = NULL;
     size_t tmp_datakey_size = 0;
     tmp_datakey = (ehsm_data_t *)malloc(APPEND_SIZE_TO_DATA_T(0));
     if (tmp_datakey == NULL)
@@ -732,11 +740,21 @@ sgx_status_t enclave_export_datakey(ehsm_keyblob_t *cmk, size_t cmk_size,
     case EH_AES_GCM_128:
     case EH_AES_GCM_192:
     case EH_AES_GCM_256:
+        if (olddatakey->datalen < EH_AES_GCM_IV_SIZE + EH_AES_GCM_MAC_SIZE)
+        {
+            ret = SGX_ERROR_INVALID_PARAMETER;
+            goto out;
+        }
         tmp_datakey->datalen = olddatakey->datalen - EH_AES_GCM_IV_SIZE - EH_AES_GCM_MAC_SIZE;
         tmp_datakey_size = APPEND_SIZE_TO_DATA_T(tmp_datakey->datalen);
         break;
     case EH_SM4_CBC:
     case EH_SM4_CTR:
+        if (olddatakey->datalen < SGX_SM4_IV_SIZE)
+        {
+            ret = SGX_ERROR_INVALID_PARAMETER;
+            goto out;
+        }
         tmp_datakey->datalen = olddatakey->datalen - SGX_SM4_IV_SIZE;
         tmp_datakey_size = APPEND_SIZE_TO_DATA_T(tmp_datakey->datalen);
         break;
@@ -744,13 +762,14 @@ sgx_status_t enclave_export_datakey(ehsm_keyblob_t *cmk, size_t cmk_size,
         ret = SGX_ERROR_INVALID_PARAMETER;
         goto out;
     }
-    tmp_datakey = (ehsm_data_t *)realloc(tmp_datakey, APPEND_SIZE_TO_DATA_T(tmp_datakey->datalen));
-    if (tmp_datakey == NULL)
+    tmp_ptr = (ehsm_data_t *)realloc(tmp_datakey, APPEND_SIZE_TO_DATA_T(tmp_datakey->datalen));
+    if (tmp_ptr == NULL)
     {
         tmp_datakey_size = 0;
         ret = SGX_ERROR_INVALID_PARAMETER;
         goto out;
     }
+    tmp_datakey = tmp_ptr;
     // decrypt olddatakey using cmk
     switch (cmk->metadata.keyspec)
     {
@@ -863,9 +882,10 @@ sgx_status_t enclave_verify_quote_policy(uint8_t *quote, uint32_t quote_size,
                                          const char *mr_signer_good, uint32_t mr_signer_good_size,
                                          const char *mr_enclave_good, uint32_t mr_enclave_good_size)
 {
-    if (quote == NULL || mr_signer_good == NULL || mr_enclave_good == NULL)
+    if (quote == NULL || mr_signer_good == NULL || mr_enclave_good == NULL ||
+        quote_size < sizeof(sgx_quote3_t))
     {
-        log_d("quote or mr_signer_good or mr_enclave_good is null");
+        log_d("quote or mr_signer_good or mr_enclave_good is null or quote_size too small");
         return SGX_ERROR_INVALID_PARAMETER;
     }
     string mr_signer_str;
@@ -887,8 +907,8 @@ sgx_status_t enclave_verify_quote_policy(uint8_t *quote, uint32_t quote_size,
                 mr_enclave_str length is not same with mr_enclave_good_size!\n");
         return SGX_ERROR_UNEXPECTED;
     }
-    if (strncmp(mr_signer_good, mr_signer_str.c_str(), mr_signer_str.size()) != 0 ||
-        strncmp(mr_enclave_good, mr_enclave_str.c_str(), mr_enclave_str.size()) != 0)
+    if (memcmp(mr_signer_good, mr_signer_str.c_str(), mr_signer_str.size()) != 0 ||
+        memcmp(mr_enclave_good, mr_enclave_str.c_str(), mr_enclave_str.size()) != 0)
     {
         log_d("mr_signer or mr_enclave is invalid!\n");
         return SGX_ERROR_UNEXPECTED;

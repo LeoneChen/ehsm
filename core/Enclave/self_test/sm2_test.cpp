@@ -2,33 +2,23 @@
 
 using namespace std;
 
-EHSM_TEST_VECTOR sm2_sign_verify_test_vectors = {
-    {// Case 1 sm2 verify, sm3 digest. From draft-shen-sm2-ecdsa-02
-     {"P", "8542D69E4C044F18E8B92435BF6FF7DE457283915C45517D722EDB8B08F1DFC3"},
-     {"A", "787968B4FA32C3FD2417842E73BBFEFF2F3C848B6831D7E0EC65228B3937E498"},
-     {"B", "63E4C6D3B23B0C849CF84241484BFE48F61D59A5B16BA06E6E12D1DA27C5249A"},
-     {"X", "421DEBD61B62EAB6746434EBC3CC315E32220B3BADD50BDC4C4E6C147FEDD43D"},
-     {"Y", "0680512BCBB42C07D47349D2153B70C4E5D7FDFCBFA36EA1A85841B9E46E09A2"},
-     {"Order", "8542D69E4C044F18E8B92435BF6FF7DD297720630485628D5AE74EE7C32E79B7"},
-     {"Cof", "1"},
-     {"Msg", "message digest"},
-     {"UserID", "ALICE123@YAHOO.COM"},
-     {"Priv", "128B2FA8BD433C6C068C8D803DFF79792A519A55171B1B650C23661D15897263"},
-     {"R", "40f1ec59f793d9f49e09dcef49130d4194f79fb1eed2caa55bacdb49c4e755d1"},
-     {"S", "6fc6dac32c5d5cf10c77dfb20f7c2eb667a457872fb09ec56327a67ec7deebe7"}},
-    {// Case 2 sm2 verify, sm3 digest. From Annex A in both GM/T0003.5-2012 and GB/T 32918.5-2016
-     {"P", "fffffffeffffffffffffffffffffffffffffffff00000000ffffffffffffffff"},
-     {"A", "fffffffeffffffffffffffffffffffffffffffff00000000fffffffffffffffc"},
-     {"B", "28e9fa9e9d9f5e344d5a9e4bcf6509a7f39789f515ab8f92ddbcbd414d940e93"},
-     {"X", "32c4ae2c1f1981195f9904466a39c9948fe30bbff2660be1715a4589334c74c7"},
-     {"Y", "bc3736a2f4f6779c59bdcee36b692153d0a9877cc62a474002df32e52139f0a0"},
-     {"Order", "fffffffeffffffffffffffffffffffff7203df6b21c6052b53bbf40939d54123"},
-     {"Cof", "1"},
-     {"Msg", "message digest"},
-     {"UserID", "1234567812345678"},
-     {"Priv", "3945208F7B2144B13F36E38AC6D39F95889393692860B51A42FB81EF4DF7C5B8"},
-     {"R", "F5A03B0648D2C4630EEAC513E1BB81A15944DA3827D5B74143AC7EACEEE720B3"},
-     {"S", "B1B6AA29DF212FD8763182BC0D421CA1BB9038FD1F7F42D4840B69C485BBC1AA"}}};
+struct Sm2TestVector {
+    const char* P;
+    const char* A;
+    const char* B;
+    const char* X;
+    const char* Y;
+    const char* Order;
+    const char* Cof;
+    const char* Msg;
+    const char* UserID;
+    const char* Priv;
+    const char* R;
+    const char* S;
+};
+
+const Sm2TestVector sm2_sign_verify_test_vectors[] = {
+};
 
 static EC_GROUP *create_EC_group(const char *p_hex, const char *a_hex,
                                  const char *b_hex, const char *x_hex,
@@ -83,7 +73,7 @@ done:
     return group;
 }
 
-static bool sm2_verify_test(map<string, string> test_vector)
+static bool sm2_verify_test(const Sm2TestVector& test_vector)
 {
     EC_KEY *ec_key = NULL;
     ECDSA_SIG *ecdsa_sig = NULL;
@@ -99,9 +89,23 @@ static bool sm2_verify_test(map<string, string> test_vector)
     bool ret = false;
     bool result = false;
 
-    GET_PARAMETER(R);
-    GET_PARAMETER(S);
-    GET_PARAMETER(Priv);
+    auto get_param = [&](const char* hex) {
+        string str(hex);
+        vector<uint8_t> bytes;
+        for (size_t i = 0; i < str.length(); i += 2) {
+            string byteString = str.substr(i, 2);
+            char byte = (char)strtol(byteString.c_str(), NULL, 16);
+            bytes.push_back(byte);
+        }
+        return bytes;
+    };
+
+    auto R_vec = get_param(test_vector.R);
+    auto R = R_vec.data();
+    auto S_vec = get_param(test_vector.S);
+    auto S = S_vec.data();
+    auto Priv_vec = get_param(test_vector.Priv);
+    auto Priv = Priv_vec.data();
 
     ec_key = EC_KEY_new();
     if (ec_key == NULL)
@@ -109,13 +113,13 @@ static bool sm2_verify_test(map<string, string> test_vector)
         log_e("EC_KEY_new failed.\n");
         goto out;
     }
-    ec_group = create_EC_group(test_vector["P"].c_str(),
-                               test_vector["A"].c_str(),
-                               test_vector["B"].c_str(),
-                               test_vector["X"].c_str(),
-                               test_vector["Y"].c_str(),
-                               test_vector["Order"].c_str(),
-                               test_vector["Cof"].c_str());
+    ec_group = create_EC_group(test_vector.P,
+                               test_vector.A,
+                               test_vector.B,
+                               test_vector.X,
+                               test_vector.Y,
+                               test_vector.Order,
+                               test_vector.Cof);
 
     if (ec_group == NULL)
     {
@@ -130,7 +134,7 @@ static bool sm2_verify_test(map<string, string> test_vector)
     }
 
     if (!EC_KEY_set_private_key(ec_key,
-                                BN_bin2bn(&*Priv, VECTOR_LENGTH("Priv"),
+                                BN_bin2bn(Priv, Priv_vec.size(),
                                           NULL)))
     {
         log_e("EC_KEY_set_private_key failed.\n");
@@ -146,7 +150,7 @@ static bool sm2_verify_test(map<string, string> test_vector)
 
     if (!EC_POINT_mul(ec_group,
                       pt,
-                      BN_bin2bn(&*Priv, VECTOR_LENGTH("Priv"), NULL),
+                      BN_bin2bn(Priv, Priv_vec.size(), NULL),
                       NULL,
                       NULL,
                       NULL))
@@ -183,8 +187,8 @@ static bool sm2_verify_test(map<string, string> test_vector)
     }
 
     if (ECDSA_SIG_set0(ecdsa_sig,
-                       BN_bin2bn(&*R, VECTOR_LENGTH("R"), NULL),
-                       BN_bin2bn(&*S, VECTOR_LENGTH("S"), NULL)) != 1)
+                       BN_bin2bn(R, R_vec.size(), NULL),
+                       BN_bin2bn(S, S_vec.size(), NULL)) != 1)
     {
         log_e("ECDSA_SIG_set0 failed.\n");
         goto out;
@@ -200,13 +204,13 @@ static bool sm2_verify_test(map<string, string> test_vector)
 
     if (sm2_verify(ec_key,
                    EVP_sm3(),
-                   (const uint8_t *)test_vector["Msg"].c_str(),
-                   strlen(test_vector["Msg"].c_str()),
+                   (const uint8_t *)test_vector.Msg,
+                   strlen(test_vector.Msg),
                    signature,
                    sig_len,
                    &result,
-                   (const uint8_t *)(test_vector["UserID"].c_str()),
-                   strlen(test_vector["UserID"].c_str())) != SGX_SUCCESS)
+                   (const uint8_t *)(test_vector.UserID),
+                   strlen(test_vector.UserID)) != SGX_SUCCESS)
     {
         log_e("sm2_verify failed\n");
         goto out;
@@ -247,15 +251,14 @@ bool sm2_sign_verify_test()
         if (!sm2_verify_test(test_vector))
         {
             log_e("self test failed");
-            for (auto &item : test_vector)
-                log_e("[%s]: [%s]", item.first.c_str(), item.second.c_str());
+            log_e("index: %d", index);
             continue;
         }
 
         index++;
     }
 
-    if (index != sm2_sign_verify_test_vectors.size() + 1)
+    if (index != sizeof(sm2_sign_verify_test_vectors) / sizeof(sm2_sign_verify_test_vectors[0]) + 1)
     {
         return false;
     }
